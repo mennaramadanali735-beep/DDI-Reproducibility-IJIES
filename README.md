@@ -1,44 +1,95 @@
-# DDI reproducibility package
+# Section 8 — a second annotation source (Decagon / TWOSIDES)
 
-This repository accompanies **A Modular Pipeline for Drug–Drug Interaction Classification and Multi-Label Side-Effect Prediction with Same-Record Evaluation**. It targets the revised manuscript dated 3 October 2026, including the 4,390-record integrated evaluation. It does not reproduce the superseded 28,747-record integrated analysis.
+This folder holds the code, mappings and results behind Section 8 of the
+manuscript *Annotation Determinism, Representation Redundancy and Split
+Variance in Drug-Drug Interaction Benchmarks* (IJIES).
 
-## Reproduce saved-prediction results
+Sections 4 to 7 of the manuscript concern the curated DrugBank-derived
+benchmark, whose artefacts are in the other folders of this repository.
+Section 8 repeats the central tests on a second, independent annotation
+source, so that the findings are not a property of one dataset.
 
-From this directory, in a dedicated Python environment:
+## Why this benchmark
 
-```bash
-python -m pip install -r environments/evaluation-requirements.txt
-python scripts/reproduce_tables_8_to_13.py
-python scripts/select_side_effect_thresholds.py
-python scripts/validate_package.py
-python scripts/verify_release.py
-```
-The first command regenerates Tables 8, 10, 11 and 12 from actual prediction outputs and derives the evaluation-scope Table 13. Decimal metrics in CSV files are fractions; multiply by 100 for percentages. Sample SD uses ddof=1. Table 12 contains counts and percentages. Table 9 is complete in results/table9.csv: all ten settings use archived per-seed metrics (seeds 42/43/44), including feature and checkpoint-selection studies. These aggregates do not represent fresh inference. Other release limitations remain in `docs/REMAINING_ITEMS.md`.
-Threshold reselection reads Calibration only, reproduces all 263 saved thresholds exactly, selects per-label thresholds, and recovers global threshold 0.54. Frozen probabilities, numeric targets, class order and threshold artifacts are bound through  `SHA256SUMS.txt`  and the threshold protocol. These operations evaluate saved predictions; they do not rerun neural-network inference or training.
+On the curated benchmark the side-effect annotations are a deterministic
+function of the interaction class: H(target vector | interaction class)
+= 0.000000 bits. The obvious objection is that the annotations, not the
+task, are at fault. This folder answers that objection with annotations
+derived from spontaneous reports rather than from a curated registry.
 
+On this source H(target vector | interaction class) = 10.704 bits, so the
+determinism is gone. The collapse under disjoint holdout is not.
 
-## Contents
+## Data
 
-- `split/`: ordered primary interaction identifiers, scaffold-disjoint split identifiers, and side-effect input identifiers.
-- `mappings/`: exact 84-class mapping, final 263-column order, class-count audit and training-derived numeric lookup.
-- `configs/`: original run configurations, source hashes and frozen threshold selection.
-- `artifacts/`: numeric ground truth, predictions and frozen probabilities. No molecular strings or raw DrugBank rows.
-- `scripts/`: CPU evaluation, integrated matching, threshold selection, identity checks and recovered training launchers.
-- `notebooks/`: selected experimental workflows with cleared outputs.
-- `third_party/MHAFR-DDI/`: verified upstream source and vocabulary, with original MIT license.
-- `results/`: outputs produced during this preparation, including explicit completeness status.
+Two inputs are needed and neither is redistributed here.
 
-## Training and inference
+| Input | Source |
+|---|---|
+| `ChChSe-Decagon_polypharmacy.csv.gz` | SNAP BioSNAP Decagon, derived from TWOSIDES |
+| Drug SMILES | the curated DrugBank-derived benchmark used elsewhere in this repository |
 
-Follow `docs/WORKFLOW_ORDER.md`. Training families use distinct environments and input files. Original Colab/Kaggle paths remain in recovered workflows; restore that layout or deliberately adjust the root variables. Never bypass hash, class-order or Calibration checks. The scientific protocol and data requirements are documented in `docs/SPLIT_IDENTIFIERS.md` and `docs/UPSTREAM_AND_ENVIRONMENTS.md`.
+Decagon identifies drugs by PubChem CID; the primary benchmark identifies
+them by DrugBank ID. `scripts/map_decagon_to_drugbank.py` joins the two by
+the 14-character connectivity layer of the InChIKey, so the match is on
+molecular structure and not on a name. It maps 564 of 645 Decagon drugs,
+and the two sources share 15,728 ordered pairs. The result is in
+`mappings/decagon_drugbank_map.csv`, with a `match_type` column recording
+whether each row matched on the full InChIKey or on the skeleton alone.
 
-## Publication status
-This repository contains the public reproducibility package accompanying the revised manuscript.
- Repository:
-https://github.com/mennaramadanali735-beep/DDI-Reproducibility-IJIES
+## Protocols
 
-The package supports regeneration and verification of reported results from archived artifacts. It does not claim a fresh clean-machine end-to-end retraining of every historical experiment. See `docs/PUBLIC_RELEASE_SELECTION.md` and `docs/REMAINING_ITEMS.md` for the documented verification scope and remaining archival limitations.
+Three partition protocols, each formed by holding out groups rather than
+rows, with pairs that straddle the boundary excluded and counted:
 
-Recovered split evidence: `split/side_effects/train_ids.csv` contains verified ordered Train molecular-record hashes; `split/scaffold_nonchiral/` contains corrected split manifests and protocol/feature metadata. Archived six-run scaffold summaries are under `artifacts/scaffold/`; validation scope is recorded in `docs/recovered_split_validation.json`.
+- `random` — pair-level partitioning
+- `cold_start` — both drugs unseen in training
+- `scaffold` — both Bemis-Murcko scaffolds unseen in training
 
+## Runs
 
+260 runs in total, all pre-registered before any result was seen:
+
+- 160 runs in `results/final_summary.json` — the main study. The `prereg`
+  key records the hypotheses and the reserved split seeds as they were
+  fixed in advance.
+- 100 runs in `results/controls_summary.json` — the randomised controls
+  and the scaffold protocol.
+
+Four conditions are compared, and the learned model is judged against the
+prevalence baseline rather than against the lookup:
+
+| Condition | Molecular input | Purpose |
+|---|---|---|
+| `prevalence` | none | predicts the training prevalence of each target; the yardstick |
+| `shuffle_within_class` | yes | target vectors permuted within each interaction class |
+| `shuffle_full` | yes | target vectors permuted across all pairs |
+| `lookup` | none | the training-derived class-to-target table of Section 4 |
+| `learned` | yes | the model under test |
+
+## What the runs show
+
+Macro-F1 over supported targets, as reported in Table 6 of the manuscript:
+
+| Protocol | prevalence | within-class permutation | lookup | learned | learned − prevalence |
+|---|---|---|---|---|---|
+| random | 13.46 | 13.50 | 0.25 | 30.40 | **+16.94** |
+| drug-disjoint | 14.39 | 13.65 | 0.12 | 14.29 | **−0.10** |
+| scaffold-disjoint | 12.82 | 13.69 | 0.07 | 13.15 | **+0.33** |
+
+Under random partitioning the model beats both controls by a wide margin,
+so it is learning something real and pair-specific. Under either disjoint
+protocol it does not beat a baseline that sees no chemistry at all.
+Table 7 of the manuscript locates that loss by target frequency.
+
+## Reproducing
+
+`notebooks/DDI_Section8_Decagon_full.ipynb` runs the whole thing in one
+session, on Kaggle or Colab, CPU only. Cells 1 to 11 build the dataset and
+run the main study; cells A to F add the controls and the scaffold
+protocol. Attach the two inputs above as datasets; the notebook locates
+them by name and detects whether the Decagon file is still gzipped.
+
+Cell 4 asserts H(target vector | interaction class) > 1 bit and stops the
+run if it is not, so that the study cannot proceed on a source that turned
+out to be as deterministic as the first one.
