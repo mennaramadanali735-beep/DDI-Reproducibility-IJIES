@@ -33,6 +33,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VERIFICATION_ZIP = ROOT / "VERIFICATION_3WAY_V2_PUBLIC.zip"
+COLD86_ZIP = ROOT / "DDI_ColdStart_86_Inherited_v1.zip"
+
+# the 86-target cohort, as summary.json inside COLD86_ZIP records it
+COLD86_EXPECTED = {
+    "retained_records": 110531,
+    "added_train_records": 5,
+    "source_valid_records": 191798,
+    "train_records": 78741,
+    "calibration_records": 13894,
+    "test_records": 17896,
+}
 
 # --------------------------------------------------------------------------
 # expected values, as reported in the manuscript
@@ -71,9 +82,10 @@ TABLE_MAP = [
     ("8",  "Training-seed vs between-draw deviation, test partition",
      "A", "VERIFICATION_3WAY_V2_PUBLIC.zip -> uncertainty_comparable_20.csv"),
     ("9",  "Side-effect prediction under three protocols (86 targets)",
-     "?", "NOT LOCATED in this repository; see docs/LICENCE_SCOPE.md"),
+     "?", "cohort in DDI_ColdStart_86_Inherited_v1.zip, but its per-seed run "
+          "records are NOT in this repository"),
     ("10", "Learned model minus prevalence baseline (86 targets)",
-     "?", "NOT LOCATED in this repository; see docs/LICENCE_SCOPE.md"),
+     "A", "DDI_ColdStart_86_Inherited_v1.zip -> class_support_86.csv"),
 ]
 
 
@@ -297,6 +309,52 @@ def stage_preprocessing(rep: Report) -> None:
 
 
 # --------------------------------------------------------------------------
+# stage 3b: the 86-target cohort  (repository only)
+# --------------------------------------------------------------------------
+def stage_cold86(rep: Report) -> None:
+    import re as _re
+    s = "STAGE 3b - 86-target cohort"
+    rep.stage(s)
+    if not COLD86_ZIP.exists():
+        rep.skip(s, f"{COLD86_ZIP.name} not found")
+        return
+    z = zipfile.ZipFile(COLD86_ZIP)
+    names = [n for n in z.namelist() if not n.endswith("/")]
+    rep.check(s, "files in the package", len(names), None, ok=len(names) > 0)
+
+    if "summary.json" not in z.namelist():
+        rep.check(s, "summary.json", "absent", "present", ok=False)
+        return
+    d = json.loads(z.read("summary.json"))
+    by = d.get("by_split", {})
+    rep.check(s, "retained records", d.get("retained_records"),
+              COLD86_EXPECTED["retained_records"])
+    rep.check(s, "added train records", d.get("added_train_records"),
+              COLD86_EXPECTED["added_train_records"])
+    rep.check(s, "source valid records", d.get("source_valid_records"),
+              COLD86_EXPECTED["source_valid_records"])
+    for part, key in (("train", "train_records"),
+                      ("calibration", "calibration_records"),
+                      ("test", "test_records")):
+        rep.check(s, f"{part} records", by.get(part, {}).get("records"),
+                  COLD86_EXPECTED[key])
+    tot = sum(by.get(p, {}).get("records", 0)
+              for p in ("train", "calibration", "test"))
+    rep.check(s, "train + calibration + test", tot,
+              COLD86_EXPECTED["retained_records"])
+
+    # nothing in a released package may carry licensed drug identifiers
+    leaked = [n for n in names if _re.search(rb"\bDB\d{5}\b", z.read(n))]
+    rep.check(s, "files carrying licensed drug identifiers", len(leaked), 0)
+    if leaked:
+        rep.note(s, f"offending files: {', '.join(leaked)}")
+
+    rep.note(s, "summary.json records training_executed = "
+                f"{d.get('training_executed')}; this package holds the cohort and "
+                "its partitions, not per-seed results.")
+
+
+# --------------------------------------------------------------------------
 # stage 4: table -> evidence map  (repository only)
 # --------------------------------------------------------------------------
 def stage_tables(rep: Report) -> None:
@@ -321,9 +379,13 @@ def stage_tables(rep: Report) -> None:
     rep.note(s, f"Tables that can only be re-aggregated, not recomputed (level B): "
                 f"{', '.join(b_only) if b_only else 'none'}")
     if unbound:
-        rep.note(s, f"Tables whose producing record is NOT in this repository: "
-                    f"{', '.join(unbound)}. They belong to the 86-target study; its "
-                    f"records must be added before this stage can pass.")
+        many = len(unbound) > 1
+        rep.note(s, f"Table{'s' if many else ''} whose producing record is NOT in this "
+                    f"repository: {', '.join(unbound)}. "
+                    f"{'They belong' if many else 'It belongs'} to the 86-target study. "
+                    "Its cohort and partitions are released, but the per-seed results of "
+                    "its three protocols are held outside this release; the manuscript "
+                    "states this rather than describing the release as complete.")
 
 
 # --------------------------------------------------------------------------
@@ -333,13 +395,13 @@ def main(argv=None) -> int:
     ap.add_argument("--source", type=Path, default=None,
                     help="path to the licensed DrugBank-derived source CSV (stage 1 only)")
     ap.add_argument("--stage", action="append",
-                    choices=["ledger", "splits", "preprocessing", "tables"],
+                    choices=["ledger", "splits", "preprocessing", "cold86", "tables"],
                     help="run only these stages (repeatable); default: all")
     ap.add_argument("--json", type=Path, default=None,
                     help="also write a machine-readable report to this path")
     args = ap.parse_args(argv)
 
-    stages = args.stage or ["ledger", "splits", "preprocessing", "tables"]
+    stages = args.stage or ["ledger", "splits", "preprocessing", "cold86", "tables"]
     rep = Report()
 
     print(f"repository root : {ROOT}")
@@ -351,6 +413,8 @@ def main(argv=None) -> int:
         stage_splits(rep)
     if "preprocessing" in stages:
         stage_preprocessing(rep)
+    if "cold86" in stages:
+        stage_cold86(rep)
     if "tables" in stages:
         stage_tables(rep)
 
