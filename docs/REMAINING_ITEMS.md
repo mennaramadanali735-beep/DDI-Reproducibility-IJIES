@@ -21,7 +21,9 @@
 
 ## Not complete; do not claim closure
 
-1. **Public URL/release:** no public repository has been created by this preparation. Upload and publish an immutable release, then cite the real URL/revision.
+1. **Public URL/release:** DONE. This repository is public and the manuscript cites it at a
+   specific commit. The line that previously stood here said no public repository existed; it
+   described the state of the preparation before release and was left in by mistake.
 2. **Side-effect historical environment:** Python and LightGBM are recorded in training configs. The complete direct-dependency file is supplied, but unrecorded historical versions remain unpinned. This is not a verified historical lockfile. Freeze and validate a compatible training environment before making that claim.
 3. **Fresh clean-machine training/checkpoint inference:** not performed. This runtime lacks the neural training stack/GPU. Completed validation consists of real CPU prediction evaluation, exact matching, threshold reselection, source/identity checks and syntax checks. It is not a new end-to-end training reproduction.
 4. **Licensing:** computational artifacts are separated from V8 clinical/MedDRA material. No project-wide redistribution license has been chosen for the authors. Upstream licenses are preserved; absence of raw rows is not a claim that all derived artifacts have been legally cleared.

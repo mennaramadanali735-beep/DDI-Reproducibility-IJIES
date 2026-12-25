@@ -24,8 +24,10 @@ and raw DrugBank-derived data is not redistributed here.
 
 `VERIFICATION_3WAY_V2_PUBLIC.zip` is the evidence package for the three-way
 verification experiment reported in Sections 5.6 and 7.5. It is self-contained:
-377 files, each carrying a recorded SHA-256, with a manifest of 330 further
-artefacts that were not retained.
+376 artefacts, each carrying a recorded SHA-256, with a manifest of 330 further
+artefacts that were not retained. (`PACKAGE_MANIFEST.csv` lists 706 rows: 376
+retained and 330 marked `ABSENT/`. The archive holds 377 file entries, the extra
+one being `PACKAGE_MANIFEST.csv` itself, which is not an artefact of the run.)
 
 The experiment partitions drugs seventy/fifteen/fifteen by canonical structure,
 selects the checkpoint and the decision threshold on one held-out partition, and
